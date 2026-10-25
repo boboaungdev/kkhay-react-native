@@ -25,6 +25,13 @@ const NETWORKS: { id: CryptoNetwork; name: string }[] = [
   { id: "arbitrum", name: "Arbitrum" },
   { id: "base", name: "Base" },
   { id: "ethereum", name: "Ethereum" },
+  { id: "solana", name: "Solana" },
+  { id: "ton", name: "TON" },
+  { id: "tron", name: "Tron" },
+  { id: "bitcoin", name: "Bitcoin" },
+  { id: "xrpl", name: "XRPL" },
+  { id: "dogecoin", name: "Dogecoin" },
+  { id: "litecoin", name: "Litecoin" },
 ];
 
 export function KkhayModal({
@@ -80,7 +87,7 @@ export function KkhayModal({
   }, [isOpen, invoiceOptions, initialInvoice, status, startPayment]);
 
   const currentInvoice = invoice || initialInvoice;
-  const checkoutUrl = currentInvoice?.checkoutUrl || "https://kkhay.com/pay";
+  const checkoutUrl = currentInvoice?.hostedUrl || currentInvoice?.checkoutUrl || "https://kkhay.com/pay";
   const amountStr = currentInvoice ? Number(currentInvoice.amount).toFixed(2) : "0.00";
   const currencyStr = currentInvoice?.currency || "USD";
 
@@ -90,8 +97,9 @@ export function KkhayModal({
       if (supported) {
         await Linking.openURL(checkoutUrl);
       }
-    } catch (e) {
-      console.warn("Could not open wallet link:", e);
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e);
+      console.warn("Could not open wallet link:", msg);
     }
   };
 
@@ -424,4 +432,3 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
 });
-

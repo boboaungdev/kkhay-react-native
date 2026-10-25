@@ -20,8 +20,8 @@ export function useKkhayPayment(options: UseKkhayPaymentOptions = {}) {
   const [error, setError] = useState<Error | null>(null);
   const [timeLeft, setTimeLeft] = useState<string>("15:00");
 
-  const pollingRef = useRef<NodeJS.Timeout | null>(null);
-  const countdownRef = useRef<NodeJS.Timeout | null>(null);
+  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pollingInterval = options.pollingInterval || 3000;
 
   // Cleanup on unmount
@@ -36,23 +36,32 @@ export function useKkhayPayment(options: UseKkhayPaymentOptions = {}) {
     if (!invoice?.id) return;
     try {
       const updated = await apiGet(invoice.id);
-      const newStatus = (updated.status || "").toLowerCase() as PaymentStatus;
+      const rawStatus = (updated.status || "").toString();
+      const upper = rawStatus.toUpperCase();
+      const lower = rawStatus.toLowerCase();
 
       setInvoice(updated);
 
-      if (newStatus === "paid" || newStatus === "confirmed") {
+      if (upper === "PAID" || lower === "paid" || lower === "confirmed") {
         setStatus("paid");
         if (pollingRef.current) clearInterval(pollingRef.current);
         if (countdownRef.current) clearInterval(countdownRef.current);
         options.onSuccess?.(updated);
-      } else if (newStatus === "expired" || newStatus === "cancelled") {
+      } else if (
+        upper === "EXPIRED" ||
+        lower === "expired" ||
+        upper === "CANCELED" ||
+        lower === "cancelled" ||
+        lower === "canceled"
+      ) {
         setStatus("expired");
         if (pollingRef.current) clearInterval(pollingRef.current);
-      } else if (newStatus === "partial") {
+      } else if (lower === "partial") {
         setStatus("partial");
       }
-    } catch (err: any) {
-      console.warn("K Khay status poll error:", err.message);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.warn("K Khay status poll error:", message);
     }
   }, [invoice?.id, apiGet, options]);
 
@@ -74,29 +83,30 @@ export function useKkhayPayment(options: UseKkhayPaymentOptions = {}) {
       ? new Date(invoice.expiresAt).getTime()
       : new Date(invoice.createdAt || Date.now()).getTime() + 15 * 60 * 1000;
 
-    const updateTimer = () => {
-      const now = Date.now();
-      const diff = Math.max(0, Math.floor((expiresAt - now) / 1000));
-
-      if (diff <= 0) {
-        setTimeLeft("00:00");
-        setStatus("expired");
-        if (countdownRef.current) clearInterval(countdownRef.current);
-        return;
-      }
-
+    const formatDiff = (diff: number) => {
       const m = Math.floor(diff / 60)
         .toString()
         .padStart(2, "0");
       const s = (diff % 60).toString().padStart(2, "0");
-      setTimeLeft(`${m}:${s}`);
+      return `${m}:${s}`;
     };
 
-    updateTimer();
-    countdownRef.current = setInterval(updateTimer, 1000);
+    const initialDiff = Math.max(0, Math.floor((expiresAt - Date.now()) / 1000));
+    setTimeLeft(formatDiff(initialDiff));
+
+    const interval = setInterval(() => {
+      const diff = Math.max(0, Math.floor((expiresAt - Date.now()) / 1000));
+      setTimeLeft(formatDiff(diff));
+      if (diff <= 0) {
+        setStatus("expired");
+        clearInterval(interval);
+      }
+    }, 1000);
+
+    countdownRef.current = interval;
 
     return () => {
-      if (countdownRef.current) clearInterval(countdownRef.current);
+      clearInterval(interval);
     };
   }, [invoice]);
 
@@ -110,7 +120,7 @@ export function useKkhayPayment(options: UseKkhayPaymentOptions = {}) {
         setInvoice(inv);
         setStatus("pending");
         return inv;
-      } catch (err: any) {
+      } catch (err: unknown) {
         const errorObj = err instanceof Error ? err : new Error(String(err));
         setError(errorObj);
         setStatus("failed");
@@ -143,4 +153,3 @@ export function useKkhayPayment(options: UseKkhayPaymentOptions = {}) {
     reset,
   };
 }
-
