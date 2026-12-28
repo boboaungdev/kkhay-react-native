@@ -9,7 +9,7 @@ export { KkhayPayButton } from "./components/KkhayPayButton.js";
 export { KkhayQRCode } from "./components/KkhayQRCode.js";
 
 export { useKkhayPayment } from "./hooks/useKkhayPayment.js";
-export { KkhayApiClient } from "./client.js";
+export { KkhayApiClient, KkhayApiError } from "./client.js";
 
 export type {
   PaymentStatus,

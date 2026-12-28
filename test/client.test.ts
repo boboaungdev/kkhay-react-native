@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { KkhayApiClient } from "../src/client.js";
+import { KkhayApiClient, KkhayApiError } from "../src/client.js";
 import QRCode from "qrcode";
 
 describe("KkhayApiClient for React Native", () => {
@@ -52,8 +52,11 @@ describe("KkhayApiClient for React Native", () => {
       amount: 25.5,
       currency: "USD",
       title: "Test Order",
-      payNetwork: "bsc",
-      payToken: "USDT",
+      payNetwork: "BASE",
+      payToken: "usdc",
+      customerName: "Alice",
+      customerEmail: "alice@example.com",
+      ipnCallbackUrl: "https://example.com/webhook",
     });
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
@@ -64,14 +67,17 @@ describe("KkhayApiClient for React Native", () => {
       Accept: "application/json",
       "Content-Type": "application/json",
       "x-api-key": "test_pk_secret",
-      "User-Agent": "@kkhay/react-native/1.0.4",
+      "User-Agent": "@kkhay/react-native/1.0.5",
     });
 
     const parsedBody = JSON.parse(String(options.body)) as Record<string, unknown>;
     expect(parsedBody.amount).toBe(25.5);
     expect(parsedBody.currency).toBe("USD");
-    expect(parsedBody.payNetwork).toBe("bsc");
-    expect(parsedBody.payToken).toBe("USDT");
+    expect(parsedBody.payNetwork).toBe("base");
+    expect(parsedBody.payToken).toBe("USDC");
+    expect(parsedBody.customerName).toBe("Alice");
+    expect(parsedBody.customerEmail).toBe("alice@example.com");
+    expect(parsedBody.ipnCallbackUrl).toBe("https://example.com/webhook");
 
     expect(result.id).toBe("inv_123");
     expect(result.gatewayId).toBe("gw_456");
@@ -136,5 +142,27 @@ describe("KkhayApiClient for React Native", () => {
   it("should compute QR code modules for vector rendering", () => {
     const qr = QRCode.create("https://kkhay.com/pay/inv_123", { errorCorrectionLevel: "H" });
     expect(qr.modules.size).toBeGreaterThan(20);
+  });
+
+  it("should throw KkhayApiError with retryAfter on HTTP 429", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 429,
+      headers: new Headers({ "retry-after": "25" }),
+      json: async () => ({ message: "Too many requests", retryAfter: 25 }),
+    });
+    global.fetch = mockFetch as unknown as typeof fetch;
+
+    const client = new KkhayApiClient("test_pk_secret");
+    await expect(client.getInvoice("inv_429")).rejects.toMatchObject({
+      name: "KkhayApiError",
+      status: 429,
+      retryAfter: 25,
+    });
+    try {
+      await client.getInvoice("inv_429");
+    } catch (err) {
+      expect(err).toBeInstanceOf(KkhayApiError);
+    }
   });
 });
